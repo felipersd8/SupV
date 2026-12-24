@@ -14,14 +14,11 @@ import * as AnimationUtils from 'resource:///org/gnome/shell/misc/animationUtils
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Signals from 'resource:///org/gnome/shell/misc/signals.js';
 
-import {ItemType} from './history.js';
+import {ItemType, filterHistoryItems, formatSize, makePreview} from './utils.js';
 
 const SHELL_MAJOR = parseInt(Config.PACKAGE_VERSION);
 const THUMB_MAX_W = 300;
 const THUMB_MAX_H = 120;
-const PREVIEW_MAX_LINES = 4;
-const PREVIEW_MAX_CHARS = 240;
-const PREVIEW_MAX_LINE_CHARS = 160;
 const PAGE_STEP = 5;
 const POINTER_OFFSET = 6;
 
@@ -39,45 +36,6 @@ function hbox(params = {}) {
         ? {orientation: Clutter.Orientation.HORIZONTAL}
         : {vertical: false};
     return new St.BoxLayout({...p, ...params});
-}
-
-function formatSize(bytes) {
-    if (bytes < 1024)
-        return `${bytes} B`;
-    if (bytes < 1024 * 1024)
-        return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/** @returns {{text: string, truncated: boolean}} */
-function makePreview(text) {
-    const normalized = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
-    let lines = normalized.split('\n');
-    // Remove linhas vazias no início/fim para o card não ficar "oco".
-    while (lines.length > 0 && lines[0].trim() === '')
-        lines.shift();
-    while (lines.length > 0 && lines[lines.length - 1].trim() === '')
-        lines.pop();
-    let truncated = false;
-    if (lines.length > PREVIEW_MAX_LINES) {
-        lines = lines.slice(0, PREVIEW_MAX_LINES);
-        truncated = true;
-    }
-    lines = lines.map(l => {
-        if (l.length > PREVIEW_MAX_LINE_CHARS) {
-            truncated = true;
-            return l.slice(0, PREVIEW_MAX_LINE_CHARS);
-        }
-        return l;
-    });
-    let out = lines.join('\n');
-    if (out.length > PREVIEW_MAX_CHARS) {
-        out = out.slice(0, PREVIEW_MAX_CHARS);
-        truncated = true;
-    }
-    if (truncated)
-        out = `${out.trimEnd()}…`;
-    return {text: out, truncated};
 }
 
 export class ClipboardPanel extends Signals.EventEmitter {
@@ -105,8 +63,12 @@ export class ClipboardPanel extends Signals.EventEmitter {
             if (this._isOpen)
                 this._rebuild();
         });
+        this._pausedChangedId = this._settings.connect('changed::paused', () => {
+            this._updatePausedState();
+        });
 
         this._build();
+        this._updatePausedState();
         this._scheduleThumbnailWarmup();
     }
 
@@ -138,6 +100,16 @@ export class ClipboardPanel extends Signals.EventEmitter {
         this._filterLabel = new St.Label({text: '', y_align: Clutter.ActorAlign.CENTER});
         this._filterBox.add_child(this._filterLabel);
         const spacer = new St.Widget({x_expand: true});
+
+        this._pauseIcon = new St.Icon({icon_name: 'media-playback-pause-symbolic'});
+        this._pauseButton = new St.Button({
+            style_class: 'supv-action-button supv-pause-button',
+            can_focus: false,
+            y_align: Clutter.ActorAlign.CENTER,
+            child: this._pauseIcon,
+        });
+        this._pauseButton.connect('clicked', () => this._togglePaused());
+
         this._clearButton = new St.Button({
             label: 'Limpar tudo',
             style_class: 'supv-clear-button',
@@ -148,8 +120,23 @@ export class ClipboardPanel extends Signals.EventEmitter {
         header.add_child(this._titleLabel);
         header.add_child(this._filterBox);
         header.add_child(spacer);
+        header.add_child(this._pauseButton);
         header.add_child(this._clearButton);
         this._actor.add_child(header);
+
+        // Banner exibido quando a captura está pausada
+        this._pausedBanner = hbox({style_class: 'supv-paused-banner', visible: false, x_expand: true});
+        this._pausedBanner.add_child(new St.Icon({
+            icon_name: 'media-playback-pause-symbolic',
+            style_class: 'supv-paused-banner-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        this._pausedBanner.add_child(new St.Label({
+            text: 'Captura pausada — Ctrl+Shift+P para retomar',
+            style_class: 'supv-paused-banner-label',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        this._actor.add_child(this._pausedBanner);
 
         // Lista rolável
         this._scroll = new St.ScrollView({
@@ -180,12 +167,24 @@ export class ClipboardPanel extends Signals.EventEmitter {
         Main.layoutManager.addTopChrome(this._actor);
     }
 
+    _togglePaused() {
+        const paused = this._settings.get_boolean('paused');
+        this._settings.set_boolean('paused', !paused);
+    }
+
+    _updatePausedState() {
+        const paused = this._settings.get_boolean('paused');
+        this._pauseIcon.icon_name = paused ? 'media-playback-start-symbolic' : 'media-playback-pause-symbolic';
+        this._pauseButton.accessible_name = paused ? 'Retomar captura' : 'Pausar captura';
+        if (paused)
+            this._pauseButton.add_style_class_name('supv-paused');
+        else
+            this._pauseButton.remove_style_class_name('supv-paused');
+        this._pausedBanner.visible = paused;
+    }
+
     _visibleItems() {
-        const items = this._history.items;
-        if (this._filter === '')
-            return items;
-        const needle = this._filter.toLowerCase();
-        return items.filter(i => i.type === ItemType.TEXT && i.text.toLowerCase().includes(needle));
+        return filterHistoryItems(this._history.items, this._filter);
     }
 
     _rebuild() {
@@ -193,11 +192,11 @@ export class ClipboardPanel extends Signals.EventEmitter {
         this._rows = [];
 
         const items = this._visibleItems();
-        for (const item of items) {
-            const card = this._createCard(item);
+        items.forEach((item, index) => {
+            const card = this._createCard(item, index);
             this._list.add_child(card);
             this._rows.push({item, card});
-        }
+        });
 
         const hasItems = items.length > 0;
         this._scroll.visible = hasItems;
@@ -215,7 +214,7 @@ export class ClipboardPanel extends Signals.EventEmitter {
         this._setSelected(Math.min(this._selectedIndex, Math.max(0, this._rows.length - 1)));
     }
 
-    _createCard(item) {
+    _createCard(item, index) {
         const card = new St.Button({
             style_class: 'popup-menu-item supv-card',
             x_expand: true,
@@ -227,6 +226,15 @@ export class ClipboardPanel extends Signals.EventEmitter {
         card.add_style_class_name(item.type === ItemType.IMAGE ? 'supv-card-image' : 'supv-card-text');
 
         const row = hbox({style_class: 'supv-card-row', x_expand: true});
+        if (index < 9) {
+            const badge = new St.Label({
+                text: `${index + 1}`,
+                style_class: 'supv-index-badge',
+                y_align: Clutter.ActorAlign.START,
+            });
+            badge.opacity = 115;
+            row.add_child(badge);
+        }
         const content = vbox({style_class: 'supv-card-content', x_expand: true, y_align: Clutter.ActorAlign.START});
 
         if (item.type === ItemType.TEXT) {
@@ -417,7 +425,13 @@ export class ClipboardPanel extends Signals.EventEmitter {
 
         switch (sym) {
         case Clutter.KEY_Escape:
-            this.close();
+            if (this._filter.length > 0) {
+                this._filter = '';
+                this._selectedIndex = 0;
+                this._rebuild();
+            } else {
+                this.close();
+            }
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Return:
         case Clutter.KEY_KP_Enter:
@@ -468,6 +482,7 @@ export class ClipboardPanel extends Signals.EventEmitter {
         case Clutter.KEY_BackSpace:
             if (this._filter.length > 0) {
                 this._filter = ctrl ? '' : this._filter.slice(0, -1);
+                this._selectedIndex = 0;
                 this._rebuild();
             }
             return Clutter.EVENT_STOP;
@@ -476,10 +491,26 @@ export class ClipboardPanel extends Signals.EventEmitter {
         }
 
         if (ctrl && (sym === Clutter.KEY_p || sym === Clutter.KEY_P)) {
-            const item = this._selectedItem();
-            if (item)
-                this._history.togglePin(item.id);
+            if (shift) {
+                this._togglePaused();
+            } else {
+                const item = this._selectedItem();
+                if (item)
+                    this._history.togglePin(item.id);
+            }
             return Clutter.EVENT_STOP;
+        }
+
+        if (alt && !ctrl && !superKey) {
+            let idx = -1;
+            if (sym >= Clutter.KEY_1 && sym <= Clutter.KEY_9)
+                idx = sym - Clutter.KEY_1;
+            else if (sym >= Clutter.KEY_KP_1 && sym <= Clutter.KEY_KP_9)
+                idx = sym - Clutter.KEY_KP_1;
+            if (idx >= 0 && idx < this._rows.length) {
+                this._activate(this._rows[idx].item, !shift);
+                return Clutter.EVENT_STOP;
+            }
         }
 
         if (!ctrl && !superKey && !alt) {
@@ -616,6 +647,10 @@ export class ClipboardPanel extends Signals.EventEmitter {
         if (this._historyChangedId) {
             this._history.disconnect(this._historyChangedId);
             this._historyChangedId = 0;
+        }
+        if (this._pausedChangedId) {
+            this._settings?.disconnect(this._pausedChangedId);
+            this._pausedChangedId = 0;
         }
         this._thumbCache.clear();
         this._rows = [];

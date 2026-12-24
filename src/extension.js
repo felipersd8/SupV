@@ -15,6 +15,7 @@ import {History, ItemType} from './history.js';
 import {ClipboardMonitor} from './clipboardMonitor.js';
 import {Paster} from './paster.js';
 import {ClipboardPanel} from './panel.js';
+import {normalizeAccel} from './utils.js';
 
 const KEYBINDING_NAME = 'toggle-supv';
 const SHELL_KEYBINDINGS_SCHEMA = 'org.gnome.shell.keybindings';
@@ -22,24 +23,28 @@ const MESSAGE_TRAY_KEY = 'toggle-message-tray';
 
 const Indicator = GObject.registerClass(
 class SupVIndicator extends PanelMenu.Button {
-    _init(onToggle) {
+    _init(onToggle, onTogglePause) {
         super._init(0.0, 'Sup V', true);
-        this.add_child(new St.Icon({
+        this._icon = new St.Icon({
             icon_name: 'edit-paste-symbolic',
             style_class: 'system-status-icon',
-        }));
-        this.connect('button-press-event', () => {
+        });
+        this.add_child(this._icon);
+        this.connect('button-press-event', (_actor, event) => {
+            if (event.get_button() === Clutter.BUTTON_MIDDLE) {
+                onTogglePause();
+                return Clutter.EVENT_STOP;
+            }
             onToggle();
             return Clutter.EVENT_STOP;
         });
     }
-});
 
-function normalizeAccel(accel) {
-    // Comparação tolerante: '<Super>v' ≡ '<super>V'. Não precisa ser perfeita —
-    // só serve para detectar o conflito com o atalho padrão do GNOME.
-    return accel.trim().toLowerCase().replace(/\s+/g, '');
-}
+    setPaused(paused) {
+        this._icon.opacity = paused ? 115 : 255;
+        this.accessible_name = paused ? 'Sup V (captura pausada)' : 'Sup V';
+    }
+});
 
 export default class SupVExtension extends Extension {
     enable() {
@@ -61,6 +66,7 @@ export default class SupVExtension extends Extension {
         this._panelActivateId = this._panel.connect('activate', (_p, item, paste) => this._onActivate(item, paste));
 
         this._monitor = new ClipboardMonitor();
+        this._monitor.paused = this._settings.get_boolean('paused');
         this._monitorTextId = this._monitor.connect('text', (_m, text) => this._onText(text));
         this._monitorImageId = this._monitor.connect('image', (_m, bytes) => this._onImage(bytes));
         this._monitor.enable();
@@ -77,6 +83,7 @@ export default class SupVExtension extends Extension {
                 if (!this._history.persist)
                     this._history.purgeDisk();
             },
+            'changed::paused', () => this._updatePaused(),
             'changed::show-indicator', () => this._updateIndicator(),
             'changed::clear-request', () => this._history.clearUnpinned(),
             `changed::${KEYBINDING_NAME}`, () => {
@@ -146,11 +153,15 @@ export default class SupVExtension extends Extension {
     _onActivate(item, paste) {
         const clipboard = St.Clipboard.get_default();
         if (item.type === ItemType.TEXT) {
+            this._history.touch(item.id);
+            this._monitor?.skipNextOwnerChange();
             clipboard.set_text(St.ClipboardType.CLIPBOARD, item.text);
         } else {
             const bytes = this._history.getImageBytes(item);
             if (!bytes)
                 return;
+            this._history.touch(item.id);
+            this._monitor?.skipNextOwnerChange();
             clipboard.set_content(St.ClipboardType.CLIPBOARD, 'image/png', bytes);
         }
 
@@ -221,12 +232,22 @@ export default class SupVExtension extends Extension {
         console.log(`[supv] toggle-message-tray restaurado para ${JSON.stringify(saved)}`);
     }
 
-    /* ---------- ícone na barra ---------- */
+    /* ---------- pausa & ícone na barra ---------- */
+
+    _updatePaused() {
+        const paused = this._settings.get_boolean('paused');
+        if (this._monitor)
+            this._monitor.paused = paused;
+        this._indicator?.setPaused(paused);
+    }
 
     _updateIndicator() {
         const want = this._settings.get_boolean('show-indicator');
         if (want && !this._indicator) {
-            this._indicator = new Indicator(() => this._panel?.toggle());
+            this._indicator = new Indicator(
+                () => this._panel?.toggle(),
+                () => this._settings.set_boolean('paused', !this._settings.get_boolean('paused')));
+            this._indicator.setPaused(this._settings.get_boolean('paused'));
             Main.panel.addToStatusArea('supv', this._indicator);
         } else if (!want && this._indicator) {
             this._indicator.destroy();

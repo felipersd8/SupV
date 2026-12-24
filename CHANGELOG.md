@@ -2,6 +2,35 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [Não lançado]
+
+### Adicionado
+- **Modo pausar captura**: botão no cabeçalho do painel, banner indicador, atalho `Ctrl+Shift+P`,
+  clique do meio no ícone da barra superior e chave `paused` nas preferências.
+- **Atalhos rápidos `Alt+1` até `Alt+9`** (com numeração discreta nos 9 primeiros cards) para
+  colar instantaneamente; `Alt+Shift+1..9` apenas copia.
+- **Suporte a mais formatos de imagem** no clipboard do GNOME Shell (`image/jpeg`, `image/webp`,
+  `image/bmp` e `image/tiff`), convertidos automaticamente para PNG.
+- **Filtro de imagens**: digitar `imagem`, `png` ou dimensões encontra capturas no filtro.
+- **`Esc` inteligente**: limpa o filtro antes de fechar o painel quando há busca ativa.
+- **Suíte de testes unitários** (`make unit-test` / `make check`) executada na CI, além de
+  validação de scripts shell (`bash -n`) e `lintian` no `.deb`.
+- **Paridade no Cinnamon**: atalhos `Ctrl+P`, `Ctrl+Shift+P`, `Alt+1..9`, `Home`/`End`,
+  `Shift+Tab`, `Ctrl+Backspace`, `Ctrl+Shift+Delete`, `Esc` inteligente e modo pausar captura.
+
+### Corrigido
+- **Ordenação corrompida após recarregar histórico**: `raw.timestamp | 0` truncava timestamps
+  de `Date.now()` para 32 bits com sinal (em GNOME e Cinnamon).
+- **Vazamento de imagens no modo privado (`persist-history = false`)**: `History.destroy()`
+  chamava `purgeDisk()` antes de limpar `this._items`, deixando imagens em `~/.cache/supv/img/`.
+- **`.zip` gerado na CI sem `gschemas.compiled`**: o fallback de `packaging/build-zip.sh`
+  agora compila o GSchema antes de empacotar e valida a presença do arquivo compilado.
+- **Desempenho e privacidade**: eliminado o cálculo duplicado de SHA-256 ao gravar imagens,
+  ignorado eco do próprio `St.Clipboard.set_*` ao colar (usando `History.touch()`), gravação
+  privada (`PRIVATE`) no `flush()`, desconexão de sinais em `prefs.js`, e permissões `0700`/
+  filtro de gerenciadores de senha no helper do Cinnamon.
+- Descrição do `debian/control` atualizada para refletir a ativação automática no login.
+
 ## 1.0.1 — 2026-08-27
 
 ### Adicionado

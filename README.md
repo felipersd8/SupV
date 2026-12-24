@@ -114,16 +114,18 @@ e não podem ser confinadas — o formato snap não se aplica.
 
 | Ação | Como |
 |---|---|
-| Abrir / fechar o painel | `Super+V` (configurável) · `Esc` · clique fora |
+| Abrir / fechar o painel | `Super+V` (configurável) · `Esc` (limpa o filtro primeiro se houver busca) · clique fora |
 | Colar o item selecionado | `Enter` ou clique |
+| Colar rápido (itens 1 a 9) | `Alt+1` até `Alt+9` (`Alt+Shift+1..9` só copia) |
 | Só copiar, sem colar | `Shift+Enter` ou clique com o botão do meio |
 | Navegar | `↑` `↓` `Home` `End` `PageUp` `PageDown` (`Tab` / `Shift+Tab` também) |
 | Fixar / desafixar | `Ctrl+P` ou o alfinete do card (aparece ao passar o mouse) |
+| Pausar / retomar captura | `Ctrl+Shift+P`, botão no cabeçalho do painel ou clique do meio no ícone da barra |
 | Excluir item | `Delete` ou o `×` do card |
 | Limpar tudo (mantém fixados) | `Ctrl+Shift+Delete` ou o botão **Limpar tudo** |
-| Filtrar | digite qualquer texto · `Backspace` apaga · `Ctrl+Backspace` limpa |
+| Filtrar | digite qualquer texto (busca também em imagens: `imagem`, `png`, dimensões) · `Backspace` apaga · `Ctrl+Backspace` limpa |
 
-Limites padrão: 50 itens não fixados, 1 MB por texto, 10 MB por imagem — tudo ajustável.
+Limites padrão: 50 itens não fixados, 1 MB por texto, 10 MB por imagem (PNG, JPEG, WebP, BMP, TIFF) — tudo ajustável.
 
 ### Preferências
 
@@ -131,7 +133,7 @@ Limites padrão: 50 itens não fixados, 1 MB por texto, 10 MB por imagem — tud
 
 <p align="center"><img src="Public/screenshot-prefs.png" width="420" alt="Janela de preferências"></p>
 
-- Tamanho máximo do histórico · Persistir em disco · Colar automaticamente ao selecionar ·
+- Tamanho máximo do histórico · Persistir em disco · Pausar captura · Colar automaticamente ao selecionar ·
   `Ctrl+Shift+V` em terminais · Ícone na barra superior · Atalho · Limpar histórico agora
 - Avançado: atraso antes de colar (ms), limites de tamanho de texto e imagem
 
@@ -172,13 +174,14 @@ Se removeu sem desativar antes e o `Super+V` das notificações não voltou:
 | Colou no lugar errado | o painel devolve o foco à janela que o tinha antes de abrir; se você clicou em outra janela com o painel aberto, ele fecha sem colar |
 | Ver erros | `journalctl --user -f -o cat -u 'org.gnome.Shell@*.service' \| grep -iE "supv\|JS ERROR"` ou `Alt+F2` → `lg` → aba *Extensions* |
 
-Compatibilidade: GNOME Shell 46, 47, 48, 49 e 50 (`shell-version` no `metadata.json`).
+Compatibilidade: GNOME Shell 46, 47, 48, 49, 50 e 51 (`shell-version` no `metadata.json`).
 Desenvolvido e testado no **Ubuntu 26.04 / GNOME 50.1** e **Ubuntu 26.10 / GNOME 51.0** (Wayland).
 
 ## Para desenvolvedores
 
 ```bash
-make check     # schema + sintaxe
+make check     # schema + sintaxe JS/shell + testes unitários
+make unit-test # apenas testes unitários (Node.js)
 make install   # instala no usuário
 make test      # sessão headless do GNOME Shell + smoke test (~40 verificações), sem logout
 make all       # zip + tarball + .deb em dist/

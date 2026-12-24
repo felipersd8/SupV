@@ -14,6 +14,7 @@ src/
 ├── history.js          modelo do histórico: dedupe, fixar, limites, persistência
 ├── panel.js            o popup (UI, posicionamento, teclado, filtro, miniaturas)
 ├── paster.js           injeção de Ctrl+V / Ctrl+Shift+V com Clutter.VirtualInputDevice
+├── utils.js            funções puras (prévia, formatação, filtro, sanitização de inteiros)
 ├── prefs.js            janela de preferências (libadwaita), roda em processo separado
 ├── stylesheet.css      layout; cores vêm das classes do tema do shell
 ├── metadata.json       uuid, versões suportadas, schema
@@ -159,6 +160,7 @@ valor salvo e limpa as chaves. Nenhum script de instalação toca nessas configu
 | `paste-on-select` | `b` | true | Enter/clique cola (false = só copia) |
 | `terminal-shift-paste` | `b` | true | `Ctrl+Shift+V` em terminais |
 | `show-indicator` | `b` | false | ícone na barra superior |
+| `paused` | `b` | false | pausar captura do histórico temporariamente |
 | `paste-delay-ms` | `i` | 100 | espera antes de simular o atalho |
 | `max-text-bytes` | `i` | 1 MiB | limite por texto |
 | `max-image-bytes` | `i` | 10 MiB | limite por imagem |

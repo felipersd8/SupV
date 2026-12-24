@@ -13,6 +13,13 @@ const IMAGE_DIR = 'img';
 const SAVE_DEBOUNCE_MS = 1500;
 const FORMAT_VERSION = 1;
 
+function toSafeNonNegativeInt(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0)
+        return 0;
+    return Math.floor(n);
+}
+
 class History {
     /**
      * @param {object} params
@@ -31,6 +38,7 @@ class History {
         this._dirty = false;
         this._nextId = 1;
         this._pendingImageBytes = new Map();
+        this._ioCancellable = new Gio.Cancellable();
 
         GLib.mkdir_with_parents(this._imageDir, 0o700);
     }
@@ -63,6 +71,16 @@ class History {
 
     getById(id) {
         return this._items.find(i => i.id === id) ?? null;
+    }
+
+    touch(id) {
+        const item = this.getById(id);
+        if (!item)
+            return null;
+        item.timestamp = Date.now();
+        this._sort();
+        this._changed();
+        return item;
     }
 
     getImageBytes(item) {
@@ -164,7 +182,7 @@ class History {
             width: info.width ?? 0,
             height: info.height ?? 0,
         };
-        this._writeImage(file, bytes);
+        this._writeImage(file, hash, bytes);
         this._insert(item);
         return item;
     }
@@ -230,9 +248,9 @@ class History {
                         id: this._newId(),
                         type: ItemType.TEXT,
                         hash: raw.hash,
-                        size: raw.size | 0,
+                        size: toSafeNonNegativeInt(raw.size),
                         pinned: !!raw.pinned,
-                        timestamp: raw.timestamp | 0,
+                        timestamp: toSafeNonNegativeInt(raw.timestamp),
                         text: raw.text,
                     });
                 } else if (raw.type === ItemType.IMAGE && typeof raw.file === 'string') {
@@ -242,12 +260,12 @@ class History {
                         id: this._newId(),
                         type: ItemType.IMAGE,
                         hash: raw.hash,
-                        size: raw.size | 0,
+                        size: toSafeNonNegativeInt(raw.size),
                         pinned: !!raw.pinned,
-                        timestamp: raw.timestamp | 0,
+                        timestamp: toSafeNonNegativeInt(raw.timestamp),
                         file: raw.file,
-                        width: raw.width | 0,
-                        height: raw.height | 0,
+                        width: toSafeNonNegativeInt(raw.width),
+                        height: toSafeNonNegativeInt(raw.height),
                     });
                 }
             }
@@ -270,7 +288,10 @@ class History {
             return;
         try {
             GLib.mkdir_with_parents(this._cacheDir, 0o700);
-            GLib.file_set_contents(this._historyFile, this._serialize());
+            const file = Gio.File.new_for_path(this._historyFile);
+            const bytes = new TextEncoder().encode(this._serialize());
+            file.replace_contents(bytes, null, false,
+                Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE, null);
             this._dirty = false;
         } catch (e) {
             global.logWarning(`[supv] falha ao salvar histórico: ${e.message}`);
@@ -297,11 +318,13 @@ class History {
     }
 
     destroy() {
+        this._ioCancellable.cancel();
         this.flush();
-        if (!this._persist)
-            this.purgeDisk();
+        const shouldPurge = !this._persist;
         this._items = [];
         this._pendingImageBytes.clear();
+        if (shouldPurge)
+            this.purgeDisk();
     }
 
     _newId() {
@@ -379,13 +402,15 @@ class History {
         const file = Gio.File.new_for_path(this._historyFile);
         this._dirty = false;
         file.replace_contents_bytes_async(bytes, null, false,
-            Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE, null,
+            Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE, this._ioCancellable,
             (f, res) => {
                 try {
                     f.replace_contents_finish(res);
                 } catch (e) {
-                    this._dirty = true;
-                    global.logWarning(`[supv] falha ao salvar histórico: ${e.message}`);
+                    if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
+                        this._dirty = true;
+                        global.logWarning(`[supv] falha ao salvar histórico: ${e.message}`);
+                    }
                 }
             });
     }
@@ -399,17 +424,17 @@ class History {
         }
     }
 
-    _writeImage(path, bytes) {
-        const hash = GLib.compute_checksum_for_bytes(GLib.ChecksumType.SHA256, bytes);
+    _writeImage(path, hash, bytes) {
         this._pendingImageBytes.set(hash, bytes);
         const file = Gio.File.new_for_path(path);
         file.replace_contents_bytes_async(bytes, null, false,
-            Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE, null,
+            Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE, this._ioCancellable,
             (f, res) => {
                 try {
                     f.replace_contents_finish(res);
                 } catch (e) {
-                    global.logWarning(`[supv] falha ao gravar imagem ${path}: ${e.message}`);
+                    if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                        global.logWarning(`[supv] falha ao gravar imagem ${path}: ${e.message}`);
                 }
                 this._pendingImageBytes.delete(hash);
             });

@@ -13,7 +13,7 @@ mkdir -p "$B/DEBIAN" "$EXT" "$B/usr/share/glib-2.0/schemas" "$B/usr/share/doc/$P
          "$B/usr/libexec/$PKG" "$B/etc/xdg/autostart"
 
 # Extensão — sem o diretório schemas/: no sistema o schema vive em /usr/share/glib-2.0/schemas
-for f in metadata.json extension.js prefs.js clipboardMonitor.js history.js panel.js paster.js stylesheet.css; do
+for f in metadata.json extension.js prefs.js clipboardMonitor.js history.js panel.js paster.js utils.js stylesheet.css; do
     install -m 0644 "$ROOT/src/$f" "$EXT/"
 done
 install -m 0644 "$ROOT/src/schemas/org.gnome.shell.extensions.supv.gschema.xml" "$B/usr/share/glib-2.0/schemas/"

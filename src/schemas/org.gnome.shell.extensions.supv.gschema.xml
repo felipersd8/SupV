@@ -26,6 +26,10 @@
       <default>false</default>
       <summary>Mostrar ícone na barra superior</summary>
     </key>
+    <key name="paused" type="b">
+      <default>false</default>
+      <summary>Pausar captura do histórico temporariamente</summary>
+    </key>
     <key name="saved-message-tray-binding" type="as">
       <default>[]</default>
       <summary>Valor original de toggle-message-tray (restaurado no disable)</summary>
@@ -36,10 +40,12 @@
     </key>
     <key name="max-text-bytes" type="i">
       <default>1048576</default>
+      <range min="16384" max="16777216"/>
       <summary>Tamanho máximo de texto por item (bytes)</summary>
     </key>
     <key name="max-image-bytes" type="i">
       <default>10485760</default>
+      <range min="1048576" max="104857600"/>
       <summary>Tamanho máximo de imagem por item (bytes)</summary>
     </key>
     <key name="paste-delay-ms" type="i">

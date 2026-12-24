@@ -2,7 +2,7 @@ UUID    := supv@felipersd8.github.io
 VERSION := $(shell sed -n 's/.*"version-name": *"\([^"]*\)".*/\1/p' src/metadata.json)
 DIST    := dist
 
-.PHONY: all zip tarball deb install install-gnome install-cinnamon uninstall check test clean
+.PHONY: all zip tarball deb install install-gnome install-cinnamon uninstall check unit-test test clean
 
 all: check zip tarball deb   ## gera os 3 artefatos em dist/
 
@@ -27,9 +27,16 @@ install-cinnamon: ## instala applet Cinnamon
 uninstall:
 	./uninstall.sh
 
-check:          ## valida schema e sintaxe JS
+unit-test:      ## roda testes unitários da lógica (Node.js)
+	node --test tests/*.test.mjs
+
+check:          ## valida schema, sintaxe JS/shell e testes unitários
 	glib-compile-schemas --strict --dry-run src/schemas/
-	@if command -v node >/dev/null 2>&1; then for f in src/*.js cinnamon/*.js; do [ -f "$$f" ] && node --check $$f || exit 1; done; fi
+	@for s in install.sh uninstall.sh packaging/*.sh tools/*.sh; do [ -f "$$s" ] && bash -n "$$s" || exit 1; done
+	@if command -v node >/dev/null 2>&1; then \
+		for f in src/*.js cinnamon/*.js; do [ -f "$$f" ] && node --check "$$f" || exit 1; done; \
+		node --test tests/*.test.mjs || exit 1; \
+	fi
 	@echo "check ok (supv $(VERSION))"
 
 test:           ## reinicia a sessão headless e roda o smoke test

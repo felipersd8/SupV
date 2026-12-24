@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   check:
-    name: Validar schema e sintaxe
+    name: Validar schema, sintaxe e testes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,9 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglib2.0-bin zip
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglib2.0-bin zip unzip lintian
       - run: make zip tarball deb
       - run: |
+          unzip -l dist/*.shell-extension.zip | grep -q 'schemas/gschemas.compiled'
+          unzip -l dist/*.shell-extension.zip | grep -q 'utils.js'
           dpkg-deb --info dist/*.deb
           dpkg-deb --contents dist/*.deb
       - uses: actions/upload-artifact@v4
