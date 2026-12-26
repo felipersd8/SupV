@@ -104,6 +104,34 @@
     icon-size: 14px;
 }
 
+.supv-paused {
+    background-color: rgba(230, 145, 56, 0.28);
+}
+
+.supv-paused-banner {
+    margin: 0 4px 2px 4px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background-color: rgba(230, 145, 56, 0.22);
+    spacing: 6px;
+}
+
+.supv-paused-banner-icon {
+    icon-size: 12px;
+}
+
+.supv-paused-banner-label {
+    font-size: 0.82em;
+}
+
+.supv-index-badge {
+    min-width: 14px;
+    padding-top: 1px;
+    font-size: 0.78em;
+    font-weight: bold;
+    text-align: center;
+}
+
 .supv-empty {
     padding: 28px 16px;
     text-align: center;

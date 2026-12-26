@@ -14,5 +14,5 @@ Description: Histórico da área de transferência estilo Win+V para o GNOME She
  aplicativo com foco, itens podem ser fixados e o histórico persiste entre
  sessões. Roda dentro do próprio shell, sem app separado.
  .
- Após instalar, faça logout/login (Wayland) ou Alt+F2 -> r (X11) e ative com:
- gnome-extensions enable supv@felipersd8.github.io
+ Após instalar, faça logout/login (Wayland) ou Alt+F2 -> r (X11); a extensão
+ é ativada automaticamente no próximo login (ou use gnome-extensions enable).

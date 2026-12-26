@@ -125,6 +125,13 @@ export default class SupVPreferences extends ExtensionPreferences {
         settings.bind('persist-history', persistRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         behavior.add(persistRow);
 
+        const pauseRow = new Adw.SwitchRow({
+            title: 'Pausar captura do histórico',
+            subtitle: 'Quando ativo, novos itens copiados não são gravados (útil para senhas/tokens)',
+        });
+        settings.bind('paused', pauseRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        behavior.add(pauseRow);
+
         const pasteRow = new Adw.SwitchRow({
             title: 'Colar automaticamente ao selecionar',
             subtitle: 'Enter/clique cola no app com foco. Desligado = só copia',
@@ -141,7 +148,7 @@ export default class SupVPreferences extends ExtensionPreferences {
 
         const indicatorRow = new Adw.SwitchRow({
             title: 'Mostrar ícone na barra superior',
-            subtitle: 'O Windows não tem; desligado por padrão',
+            subtitle: 'Clique abre o painel; clique do meio pausa/retoma a captura (desligado por padrão)',
         });
         settings.bind('show-indicator', indicatorRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         behavior.add(indicatorRow);
@@ -163,7 +170,9 @@ export default class SupVPreferences extends ExtensionPreferences {
             shortcutLabel.accelerator = accel ?? '';
         };
         updateLabel();
-        settings.connect(`changed::${KEYBINDING_NAME}`, updateLabel);
+        const signalIds = [
+            settings.connect(`changed::${KEYBINDING_NAME}`, updateLabel),
+        ];
         shortcutRow.add_suffix(shortcutLabel);
         shortcutRow.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic', valign: Gtk.Align.CENTER}));
         shortcutRow.connect('activated', () => {
@@ -205,8 +214,18 @@ export default class SupVPreferences extends ExtensionPreferences {
             subtitle: 'Textos maiores são ignorados',
             adjustment: new Gtk.Adjustment({lower: 16, upper: 16384, step_increment: 64, page_increment: 512}),
         });
-        maxTextRow.value = settings.get_int('max-text-bytes') / 1024;
-        maxTextRow.connect('notify::value', () => settings.set_int('max-text-bytes', Math.round(maxTextRow.value * 1024)));
+        const syncMaxText = () => {
+            const kb = Math.round(settings.get_int('max-text-bytes') / 1024);
+            if (maxTextRow.value !== kb)
+                maxTextRow.value = kb;
+        };
+        syncMaxText();
+        signalIds.push(settings.connect('changed::max-text-bytes', syncMaxText));
+        maxTextRow.connect('notify::value', () => {
+            const bytes = Math.round(maxTextRow.value * 1024);
+            if (settings.get_int('max-text-bytes') !== bytes)
+                settings.set_int('max-text-bytes', bytes);
+        });
         advanced.add(maxTextRow);
 
         const maxImageRow = new Adw.SpinRow({
@@ -214,8 +233,25 @@ export default class SupVPreferences extends ExtensionPreferences {
             subtitle: 'Imagens maiores são ignoradas',
             adjustment: new Gtk.Adjustment({lower: 1, upper: 100, step_increment: 1, page_increment: 5}),
         });
-        maxImageRow.value = settings.get_int('max-image-bytes') / (1024 * 1024);
-        maxImageRow.connect('notify::value', () => settings.set_int('max-image-bytes', Math.round(maxImageRow.value * 1024 * 1024)));
+        const syncMaxImage = () => {
+            const mb = Math.round(settings.get_int('max-image-bytes') / (1024 * 1024));
+            if (maxImageRow.value !== mb)
+                maxImageRow.value = mb;
+        };
+        syncMaxImage();
+        signalIds.push(settings.connect('changed::max-image-bytes', syncMaxImage));
+        maxImageRow.connect('notify::value', () => {
+            const bytes = Math.round(maxImageRow.value * 1024 * 1024);
+            if (settings.get_int('max-image-bytes') !== bytes)
+                settings.set_int('max-image-bytes', bytes);
+        });
         advanced.add(maxImageRow);
+
+        window.connect('close-request', () => {
+            for (const id of signalIds)
+                settings.disconnect(id);
+            signalIds.length = 0;
+            return false;
+        });
     }
 }

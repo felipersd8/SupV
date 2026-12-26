@@ -15,17 +15,38 @@ if (!display) {
 
 const clipboard = Gtk.Clipboard.get_default(display);
 const cacheDir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'supv', 'img']);
-GLib.mkdir_with_parents(cacheDir, 0o755);
+GLib.mkdir_with_parents(cacheDir, 0o700);
+
+const PASSWORD_HINT_TARGETS = ['x-kde-passwordmanagerhint', 'application/x-password-manager'];
+const MAX_TEXT_BYTES = 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 let lastTextHash = '';
 let lastImageHash = '';
 let pendingTimeoutId = 0;
 
+function hasPasswordHint() {
+    try {
+        const [ok, targets] = clipboard.wait_for_targets();
+        if (!ok || !targets)
+            return false;
+        return targets.some(atom => {
+            const name = atom?.name?.();
+            return typeof name === 'string' && PASSWORD_HINT_TARGETS.includes(name.toLowerCase());
+        });
+    } catch {
+        return false;
+    }
+}
+
 function checkClipboard() {
     try {
+        if (hasPasswordHint())
+            return;
+
         if (clipboard.wait_is_text_available()) {
             const text = clipboard.wait_for_text();
-            if (text && text.length > 0) {
+            if (text && text.trim().length > 0 && new TextEncoder().encode(text).length <= MAX_TEXT_BYTES) {
                 const hash = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, text, -1);
                 if (hash !== lastTextHash) {
                     lastTextHash = hash;
@@ -40,6 +61,8 @@ function checkClipboard() {
             if (pixbuf) {
                 const [, buffer] = pixbuf.save_to_bufferv('png', [], []);
                 const bytes = new GLib.Bytes(buffer);
+                if (bytes.get_size() > MAX_IMAGE_BYTES)
+                    return;
                 const hash = GLib.compute_checksum_for_bytes(GLib.ChecksumType.SHA256, bytes);
                 if (hash !== lastImageHash) {
                     lastImageHash = hash;
@@ -47,7 +70,7 @@ function checkClipboard() {
                     const file = Gio.File.new_for_path(filePath);
                     file.replace_contents_bytes_async(
                         bytes, null, false,
-                        Gio.FileCreateFlags.REPLACE_DESTINATION, null, null
+                        Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE, null, null
                     );
                     print(JSON.stringify({
                         type: 'image',
